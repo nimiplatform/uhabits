@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+:root {
+  --loop-bg: #f4f5f7;
+  --loop-surface: #ffffff;
+  --loop-surface-subtle: #f8f9fb;
+  --loop-surface-hover: #f1f3f6;
+  --loop-border: #e4e7ec;
+  --loop-border-strong: #d0d5dd;
+  --loop-text-primary: #1c2026;
+  --loop-text-secondary: #5c6470;
+  --loop-text-muted: #8a94a6;
+  --loop-topbar-bg: #ffffff;
+  --loop-cell-empty: #eceff4;
+  --loop-ring-track: #e6e9ef;
+  --loop-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+  color-scheme: light;
+}
+
+:root.dark {
+  --loop-bg: #1b1c1f;
+  --loop-surface: #26282c;
+  --loop-surface-subtle: #202226;
+  --loop-surface-hover: #2f3238;
+  --loop-border: #353840;
+  --loop-border-strong: #474b56;
+  --loop-text-primary: #f2f4f7;
+  --loop-text-secondary: #adb5c2;
+  --loop-text-muted: #7b8494;
+  --loop-topbar-bg: #222428;
+  --loop-cell-empty: #32353c;
+  --loop-ring-track: #3a3d46;
+  --loop-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  color-scheme: dark;
+}
+
+html,
+body {
+  margin: 0;
+  background-color: var(--loop-bg);
+  color: var(--loop-text-primary);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.loop-card {
+  background-color: var(--loop-surface);
+  border: 1px solid var(--loop-border);
+  box-shadow: var(--loop-shadow);
+}
+
+.loop-subtle {
+  background-color: var(--loop-surface-subtle);
+  border: 1px solid var(--loop-border);
+}
+
+.loop-input {
+  background-color: var(--loop-surface-subtle);
+  border: 1px solid var(--loop-border-strong);
+  color: var(--loop-text-primary);
+}
+
+.loop-input:focus {
+  outline: none;
+  border-color: #1976d2;
+  box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.2);
+}
+
+.dark .loop-input:focus {
+  border-color: #64b5f6;
+  box-shadow: 0 0 0 2px rgba(100, 181, 246, 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
