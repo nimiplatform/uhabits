@@ -14,11 +14,11 @@ export default defineConfig(({ mode }) => {
 
   return {
     root: repoRoot,
-    base: isWebCarrier ? '/' : './',
+    base: './',
+    cacheDir: path.resolve(repoRoot, '.vite'),
     plugins: [
       nimiAppVitePlugin({
         root: repoRoot,
-        ...(isWebCarrier ? { env: { NIMI_APP_CARRIER: 'web' } } : {}),
       }),
       tailwindcss(),
       react(),

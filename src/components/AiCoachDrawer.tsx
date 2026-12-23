@@ -229,15 +229,25 @@ export function AiCoachDrawer({
 
         {/* Dedicated slot pill ONLY mounted inside this on-demand AI Coach drawer */}
         <div
-          className="px-5 py-2.5 border-b flex items-center justify-between text-xs"
+          className="px-5 py-2.5 border-b space-y-1.5 text-xs"
           style={{
             backgroundColor: 'var(--loop-surface-subtle)',
             borderColor: 'var(--loop-border)',
             color: 'var(--loop-text-secondary)',
           }}
         >
-          <span>Coach model</span>
-          <nimi-model-pill slot-id="coach" />
+          <div className="flex items-center justify-between">
+            <span>Coach model (local-only)</span>
+            <nimi-model-pill slot-id="coach" />
+          </div>
+          <p
+            data-testid="uhabits-coach-privacy-notice"
+            className="text-[11px] leading-snug"
+            style={{ color: 'var(--loop-text-muted)' }}
+          >
+            Wellness &amp; habit coaching is informational only (not medical advice) and restricted
+            to local-only Nimi models (`local_only`) so personal health routines stay on your PC.
+          </p>
         </div>
 
         {/* Mode Tabs */}

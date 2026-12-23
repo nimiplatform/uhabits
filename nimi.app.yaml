@@ -8,10 +8,10 @@ carriers:
 locales:
   en:
     display_name: Loop Habit Tracker
-    summary: Build lasting routines locally with Loop's scientific exponential Habit Strength score, flexible schedules, measurable targets, rich streak analytics, and an on-demand AI Habit Coach.
+    summary: Local-first TypeScript habit tracker implementing Loop's scientific exponential Habit Strength algorithm with bidirectional Android Loop .db SQLite and CSV ZIP compatibility, rich analytics, and a local-only AI Habit Coach.
   zh:
     display_name: Loop 习惯追踪
-    summary: 本地优先的科学习惯强度追踪器，完整保留 Loop 指数移动平均习惯强度算法、灵活周期、可量化目标、12 周热力图与按需 AI 习惯教练。
+    summary: 本地优先的 TypeScript 习惯追踪应用，完整实现 Loop 指数移动平均习惯强度算法，支持与原版 Android Loop .db SQLite 备份及 CSV ZIP 双向兼容、12 周热力图分析与仅限本地模型的按需 AI 习惯教练。
 surface_tone: auto
 access_mode: guest-preview
 public_slug: uhabits
@@ -23,8 +23,9 @@ ai_slots:
   - slot_id: coach
     capability_contract: text.generate
     label: AI Habit Coach
-    description: Analyzes your Habit Strength curves, day-of-week drop-offs, and streaks to deliver weekly coaching, and converts personal goals into structured habits.
-    required: true
+    description: Analyzes your Habit Strength curves, day-of-week drop-offs, and streaks using a local-only model to deliver non-medical weekly coaching and structured habit suggestions.
+    required: false
+    local_only: true
 remote_access:
   mode: direct
 storage_policy:
@@ -69,7 +70,8 @@ safety_profile:
     third_party_account: none
     user_content_sharing: none
     commercial_features: []
-    sensitive_data_categories: []
+    sensitive_data_categories:
+      - health
   high_impact_decision_uses: []
 metadata:
   icon: assets/icon.png

@@ -2,6 +2,7 @@ import {
   getNimiShell,
   waitForNimiShell,
   type NimiAppScope,
+  type NimiAppSessionSnapshot,
   type NimiShellElement,
 } from '@nimiplatform/app-shell';
 import type {
@@ -364,8 +365,27 @@ export function attachUhabitsIntegrationProvider(
       });
   };
 
+  const onStateChange = (event: Event): void => {
+    const detail = (event as CustomEvent<{ readonly snapshot?: NimiAppSessionSnapshot }>).detail;
+    const snapshot = detail?.snapshot ?? boundShell?.snapshot;
+    if (!snapshot) return;
+    if (snapshot.revoked || snapshot.identity.status === 'signed-out') {
+      stopCurrent();
+      return;
+    }
+    if (snapshot.view?.scope) {
+      startForScope(snapshot.view.scope);
+    } else if (snapshot.runtime.status !== 'connected') {
+      stopCurrent();
+    }
+  };
+
   const onScopeChange = (event: Event): void => {
     const detail = (event as CustomEvent<{ scope?: NimiAppScope | null }>).detail;
+    if (boundShell?.snapshot?.revoked) {
+      stopCurrent();
+      return;
+    }
     startForScope(detail?.scope ?? null);
   };
 
@@ -376,9 +396,12 @@ export function attachUhabitsIntegrationProvider(
   const bind = (shell: NimiShellElement): void => {
     if (disposed || boundShell === shell) return;
     boundShell = shell;
+    shell.addEventListener('nimi:state-change', onStateChange);
     shell.addEventListener('nimi:scope-change', onScopeChange);
     shell.addEventListener('nimi:revoked', onRevoked);
-    startForScope(shell.scope);
+    if (!shell.snapshot?.revoked) {
+      startForScope(shell.snapshot?.view?.scope ?? shell.scope);
+    }
   };
 
   const immediate = options.shell ?? getNimiShell();
@@ -394,6 +417,7 @@ export function attachUhabitsIntegrationProvider(
     disposed = true;
     stopCurrent();
     if (boundShell) {
+      boundShell.removeEventListener('nimi:state-change', onStateChange);
       boundShell.removeEventListener('nimi:scope-change', onScopeChange);
       boundShell.removeEventListener('nimi:revoked', onRevoked);
       boundShell = null;

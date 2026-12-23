@@ -1,15 +1,42 @@
+import type { NimiAppSessionSnapshot } from '@nimiplatform/app-shell';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
 import { getTodayIso } from '../../uhabits/dates';
 import { UHABITS_STORAGE_KEY } from '../../uhabits/storage';
 import {
   getActiveNimiOperationCount,
+  getNimiAccountEpoch,
   registerActiveNimiOperation,
+  resetNimiLifecycleStateForTests,
   setRequireRuntimeOverride,
 } from '../runtime';
 
-describe('Loop Habit Tracker UI, zero intrusive chrome, and transient disconnect safety', () => {
+function makeSnapshot(overrides: Partial<NimiAppSessionSnapshot> = {}): NimiAppSessionSnapshot {
+  const ac = new AbortController();
+  return {
+    identity: {
+      status: 'signed-in',
+      user: { displayName: 'Alice', accountId: 'acc-alice' },
+      viewKey: 'view-alice',
+      signal: ac.signal,
+    },
+    runtime: { status: 'disconnected' },
+    busy: 'none',
+    issue: null,
+    pendingRevocation: false,
+    revoked: false,
+    view: { viewKey: 'view-alice', scope: null },
+    webView: { viewKey: 'view-alice', scope: null },
+    ...overrides,
+  };
+}
+
+describe('Loop Habit Tracker UI, zero intrusive chrome, and App Shell 0.28.0 lifecycle', () => {
+  beforeEach(() => {
+    resetNimiLifecycleStateForTests();
+  });
+
   it('renders 6 starter habits with zero intrusive Nimi chrome and mounts <nimi-model-pill> only in AI Coach drawer', () => {
     render(<App />);
 
@@ -24,22 +51,30 @@ describe('Loop Habit Tracker UI, zero intrusive chrome, and transient disconnect
     // ZERO permanent <nimi-model-pill> on dashboard cold start
     expect(document.querySelector('nimi-model-pill')).toBeNull();
 
-    // Opening AI Habit Coach mounts <nimi-model-pill slot-id="coach">
+    // Opening AI Habit Coach mounts <nimi-model-pill slot-id="coach"> and local-only health notice
     fireEvent.click(screen.getByTestId('uhabits-open-coach-btn'));
     expect(screen.getByTestId('uhabits-coach-drawer')).toBeInTheDocument();
+    expect(screen.getByTestId('uhabits-coach-privacy-notice')).toHaveTextContent('local-only');
     const pill = document.querySelector('nimi-model-pill');
     expect(pill).not.toBeNull();
     expect(pill?.getAttribute('slot-id')).toBe('coach');
   });
 
-  it('never clears local habits or checkmarks on transient disconnect (retained: true)', async () => {
-    // Attach a mock <nimi-shell> element as sibling in document.body
+  it('never treats view === null or same-view transient disconnect as revocation and preserves habits & coach drafts', async () => {
     const shell = document.createElement('nimi-shell');
     document.body.appendChild(shell);
 
     try {
       render(<App />);
       const today = getTodayIso();
+
+      // Establish initial signed-in viewKey
+      shell.dispatchEvent(
+        new CustomEvent('nimi:state-change', {
+          detail: { snapshot: makeSnapshot() },
+        }),
+      );
+      const epochBefore = getNimiAccountEpoch();
 
       // Toggle Deep Work Block today from pending -> yes
       const cell = screen.getByTestId(`uhabits-cell-habit-deepwork-${today}`);
@@ -54,20 +89,45 @@ describe('Loop Habit Tracker UI, zero intrusive chrome, and transient disconnect
       fireEvent.click(screen.getByTestId('uhabits-form-submit-btn'));
       expect(screen.getByText('Evening Stretch')).toBeInTheDocument();
 
-      // Simulate an active streaming op and dispatch transient disconnect
+      // Open AI Coach and type a goal draft
+      fireEvent.click(screen.getByTestId('uhabits-open-coach-btn'));
+      fireEvent.click(screen.getByTestId('uhabits-coach-tab-goal'));
+      fireEvent.change(screen.getByTestId('uhabits-coach-goal-input'), {
+        target: { value: 'Keep my draft across transient disconnects' },
+      });
+
+      // 1) snapshot.view === null while identity is checking / revoked === false MUST NOT revoke!
+      shell.dispatchEvent(
+        new CustomEvent('nimi:state-change', {
+          detail: {
+            snapshot: makeSnapshot({
+              identity: { status: 'checking' },
+              revoked: false,
+              view: null,
+              webView: null,
+            }),
+          },
+        }),
+      );
+      expect(getNimiAccountEpoch()).toBe(epochBefore);
+
+      // 2) Same-view transient disconnect aborts in-flight stream but preserves habits, draft, and epoch
       const cancelMock = vi.fn();
       registerActiveNimiOperation(cancelMock);
       expect(getActiveNimiOperationCount()).toBe(1);
 
       shell.dispatchEvent(
         new CustomEvent('nimi:scope-change', {
-          detail: { scope: null, retained: true, reason: 'transient-disconnect' },
+          detail: { scope: null, viewKey: 'view-alice', retained: true, reason: 'transient-disconnect' },
         }),
       );
 
-      // Active AI op is aborted cleanly
       expect(cancelMock).toHaveBeenCalledTimes(1);
       expect(getActiveNimiOperationCount()).toBe(0);
+      expect(getNimiAccountEpoch()).toBe(epochBefore);
+      expect(screen.getByTestId('uhabits-coach-goal-input')).toHaveValue(
+        'Keep my draft across transient disconnects',
+      );
 
       // Local habits and checkmarks remain completely intact in DOM and localStorage!
       expect(screen.getByText('Evening Stretch')).toBeInTheDocument();
@@ -77,6 +137,115 @@ describe('Loop Habit Tracker UI, zero intrusive chrome, and transient disconnect
       );
       const persisted = JSON.parse(window.localStorage.getItem(UHABITS_STORAGE_KEY) ?? '{}');
       expect(persisted.habits).toHaveLength(7);
+    } finally {
+      shell.remove();
+    }
+  });
+
+  it('increments accountEpoch, aborts active ops, and clears AI Coach session output on snapshot.revoked and account switch while preserving local habits', async () => {
+    const shell = document.createElement('nimi-shell');
+    document.body.appendChild(shell);
+
+    try {
+      render(<App />);
+
+      // Sign in as Alice
+      shell.dispatchEvent(
+        new CustomEvent('nimi:state-change', {
+          detail: { snapshot: makeSnapshot() },
+        }),
+      );
+      const epoch0 = getNimiAccountEpoch();
+
+      // Run a quick goal plan so ephemeral coach output exists
+      const ac = new AbortController();
+      setRequireRuntimeOverride(async () => ({
+        ok: true,
+        scope: {
+          signal: ac.signal,
+          viewKey: 'view-alice',
+          client: {
+            ai: {
+              text: {
+                streamTurn: async () => ({
+                  cancel: async () => undefined,
+                  async *[Symbol.asyncIterator]() {
+                    yield {
+                      type: 'delta',
+                      text: 'STRATEGY: Stay steady.\nHABIT:\nNAME: Morning Walk\nTYPE: boolean\nFREQUENCY: 1/1\nCOLOR: 8',
+                    };
+                    yield { type: 'completed', finishReason: 'stop' };
+                  },
+                }),
+              },
+            },
+          },
+        } as never,
+      }));
+
+      fireEvent.click(screen.getByTestId('uhabits-open-coach-btn'));
+      fireEvent.click(screen.getByTestId('uhabits-coach-tab-goal'));
+      fireEvent.change(screen.getByTestId('uhabits-coach-goal-input'), {
+        target: { value: 'Daily walk' },
+      });
+      fireEvent.click(screen.getByTestId('uhabits-coach-run-goal-btn'));
+      await waitFor(() => {
+        expect(screen.getByTestId('uhabits-coach-habit-card-0')).toBeInTheDocument();
+      });
+
+      // 1) Revocation (`snapshot.revoked === true`) increments epoch, cancels ops, clears coach result, preserves habits
+      const cancelOnRevoke = vi.fn();
+      registerActiveNimiOperation(cancelOnRevoke);
+      shell.dispatchEvent(
+        new CustomEvent('nimi:state-change', {
+          detail: {
+            snapshot: makeSnapshot({
+              revoked: true,
+              view: null,
+              webView: null,
+              identity: { status: 'signed-out' },
+            }),
+          },
+        }),
+      );
+
+      expect(cancelOnRevoke).toHaveBeenCalledTimes(1);
+      expect(getNimiAccountEpoch()).toBe(epoch0 + 1);
+      await waitFor(() => {
+        expect(screen.queryByTestId('uhabits-coach-habit-card-0')).toBeNull();
+      });
+      // Persisted local habits must NEVER be deleted on revocation!
+      expect(screen.getByTestId('uhabits-habit-row-habit-meditate')).toBeInTheDocument();
+
+      // 2) Account switch (`view-alice` -> `view-bob`) increments epoch and aborts old active ops
+      shell.dispatchEvent(
+        new CustomEvent('nimi:state-change', {
+          detail: { snapshot: makeSnapshot() },
+        }),
+      );
+      const epochBeforeSwitch = getNimiAccountEpoch();
+      const cancelOnSwitch = vi.fn();
+      registerActiveNimiOperation(cancelOnSwitch);
+      const bobAc = new AbortController();
+      shell.dispatchEvent(
+        new CustomEvent('nimi:state-change', {
+          detail: {
+            snapshot: makeSnapshot({
+              identity: {
+                status: 'signed-in',
+                user: { displayName: 'Bob', accountId: 'acc-bob' },
+                viewKey: 'view-bob',
+                signal: bobAc.signal,
+              },
+              view: { viewKey: 'view-bob', scope: null },
+              webView: { viewKey: 'view-bob', scope: null },
+            }),
+          },
+        }),
+      );
+      expect(cancelOnSwitch).toHaveBeenCalledTimes(1);
+      expect(getNimiAccountEpoch()).toBe(epochBeforeSwitch + 1);
+      expect(screen.getByTestId('uhabits-habit-row-habit-meditate')).toBeInTheDocument();
     } finally {
       shell.remove();
     }
@@ -111,6 +280,7 @@ describe('Loop Habit Tracker UI, zero intrusive chrome, and transient disconnect
       ok: true,
       scope: {
         signal: ac.signal,
+        viewKey: 'view-test',
         client: {
           ai: {
             text: {

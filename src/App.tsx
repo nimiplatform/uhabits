@@ -1,4 +1,6 @@
 import {
+  Archive,
+  Database,
   Download,
   FileSpreadsheet,
   Monitor,
@@ -24,6 +26,12 @@ import type { SuggestedHabitDraft } from './nimi/coach';
 import { startPassiveNimiLifecycleObserver } from './nimi/runtime';
 import { addDays, daysBetween, getTodayIso } from './uhabits/dates';
 import { computeHabitAnalytics, nextBooleanEntryStatus } from './uhabits/entries';
+import { exportLoopCsvZip, importLoopCsvZip, isZipArchiveBytes } from './uhabits/loopCsvZip';
+import {
+  exportLoopSqliteDb,
+  importLoopSqliteDb,
+  isSqliteDatabaseBytes,
+} from './uhabits/loopSqlite';
 import { createHabitRecord, createInitialState } from './uhabits/starterData';
 import {
   exportHabitsToCsv,
@@ -45,8 +53,7 @@ function resolveSystemDark(): boolean {
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
-function downloadTextFile(filename: string, content: string, mimeType: string): void {
-  const blob = new Blob([content], { type: mimeType });
+function downloadBlobFile(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -55,6 +62,16 @@ function downloadTextFile(filename: string, content: string, mimeType: string): 
   anchor.click();
   document.body.removeChild(anchor);
   URL.revokeObjectURL(url);
+}
+
+function downloadTextFile(filename: string, content: string, mimeType: string): void {
+  downloadBlobFile(filename, new Blob([content], { type: mimeType }));
+}
+
+function downloadBinaryFile(filename: string, bytes: Uint8Array, mimeType: string): void {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  downloadBlobFile(filename, new Blob([copy.buffer], { type: mimeType }));
 }
 
 export function App() {
@@ -117,10 +134,22 @@ export function App() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // Passive Nimi lifecycle observer — cancels active AI streams on disconnect,
-  // NEVER clears local habits or checkmarks on transient disconnect!
+  // Passive Nimi lifecycle observer (App Shell 0.28.0):
+  // - Transient disconnect aborts active AI streams while preserving local habits & coach drafts.
+  // - True sign-out, revocation (`snapshot.revoked`), or account switch (`viewKey` changed)
+  //   clears ephemeral account-session AI coaching outputs while NEVER deleting device-local habits.
   useEffect(() => {
-    return startPassiveNimiLifecycleObserver();
+    return startPassiveNimiLifecycleObserver({
+      onAccountCleared: () => {
+        setCoachDraft((prev) => ({
+          ...prev,
+          weeklyRawText: '',
+          weeklyResult: null,
+          goalRawText: '',
+          goalResult: null,
+        }));
+      },
+    });
   }, []);
 
   // Dismiss data menu on outside click
@@ -309,6 +338,36 @@ export function App() {
     });
   };
 
+  const handleExportLoopSqlite = async () => {
+    setDataMenuOpen(false);
+    try {
+      const bytes = await exportLoopSqliteDb(state.habits);
+      downloadBinaryFile(
+        `Loop Habits Backup ${todayIso}.db`,
+        bytes,
+        'application/vnd.sqlite3',
+      );
+      setStatusNotice(`Exported Loop SQLite .db (${state.habits.length} habits)`);
+    } catch {
+      setStatusNotice('Failed to export Loop SQLite .db');
+    }
+  };
+
+  const handleExportLoopCsvZip = () => {
+    setDataMenuOpen(false);
+    try {
+      const bytes = exportLoopCsvZip(state.habits, todayIso);
+      downloadBinaryFile(
+        `Loop Habits CSV ${todayIso}.zip`,
+        bytes,
+        'application/zip',
+      );
+      setStatusNotice(`Exported Loop CSV .zip (${state.habits.length} habits)`);
+    } catch {
+      setStatusNotice('Failed to export Loop CSV .zip');
+    }
+  };
+
   const handleExportJson = () => {
     downloadTextFile(
       `loop-habits-${todayIso}.json`,
@@ -322,25 +381,50 @@ export function App() {
   const handleExportCsv = () => {
     downloadTextFile(`loop-habits-${todayIso}.csv`, exportHabitsToCsv(state.habits), 'text/csv');
     setDataMenuOpen(false);
-    setStatusNotice('Exported CSV spreadsheet');
+    setStatusNotice('Exported flat CSV spreadsheet');
   };
 
-  const handleImportJson = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
     try {
-      const text = await file.text();
+      const buffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+
+      if (isSqliteDatabaseBytes(bytes)) {
+        const result = await importLoopSqliteDb(bytes, todayIso);
+        setState((prev) => ({ ...prev, habits: result.habits }));
+        setSelectedHabitId(null);
+        setStatusNotice(
+          `Imported ${result.habits.length} habits (${result.totalRepetitions} checkmarks) from Loop SQLite .db (v${result.sourceVersion})`,
+        );
+        return;
+      }
+
+      if (isZipArchiveBytes(bytes)) {
+        const result = importLoopCsvZip(bytes, todayIso);
+        setState((prev) => ({ ...prev, habits: result.habits }));
+        setSelectedHabitId(null);
+        setStatusNotice(
+          `Imported ${result.habits.length} habits (${result.totalImportedEntries} entries) from Loop CSV .zip`,
+        );
+        return;
+      }
+
+      const text = new TextDecoder().decode(bytes);
       const parsed = parseUhabitsStateJson(text, todayIso);
       if (!parsed) {
-        setStatusNotice('Invalid backup JSON file');
+        setStatusNotice('Unsupported or invalid backup file (.db, .zip, or .json expected)');
         return;
       }
       setState(parsed);
       setSelectedHabitId(null);
-      setStatusNotice(`Imported ${parsed.habits.length} habits`);
-    } catch {
-      setStatusNotice('Could not read backup file');
+      setStatusNotice(`Imported ${parsed.habits.length} habits from JSON backup`);
+    } catch (error) {
+      setStatusNotice(
+        error instanceof Error ? error.message : 'Could not read backup file',
+      );
     }
   };
 
@@ -453,8 +537,39 @@ export function App() {
               {dataMenuOpen && (
                 <div
                   data-testid="uhabits-data-menu"
-                  className="loop-card absolute right-0 mt-1.5 w-48 rounded-xl py-1.5 z-40"
+                  className="loop-card absolute right-0 mt-1.5 w-60 rounded-xl py-1.5 z-40"
                 >
+                  <button
+                    type="button"
+                    data-testid="uhabits-export-db-btn"
+                    onClick={() => void handleExportLoopSqlite()}
+                    className="w-full px-3.5 py-2 text-left text-xs font-medium flex items-center gap-2 hover:bg-[var(--loop-surface-hover)] cursor-pointer"
+                  >
+                    <Database className="w-3.5 h-3.5 text-[#1976D2] dark:text-[#64B5F6]" />
+                    <span>Export Loop .db (SQLite)</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="uhabits-export-zip-btn"
+                    onClick={handleExportLoopCsvZip}
+                    className="w-full px-3.5 py-2 text-left text-xs font-medium flex items-center gap-2 hover:bg-[var(--loop-surface-hover)] cursor-pointer"
+                  >
+                    <Archive className="w-3.5 h-3.5 text-[#1976D2] dark:text-[#64B5F6]" />
+                    <span>Export Loop CSV (.zip)</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="uhabits-import-file-btn"
+                    onClick={() => {
+                      setDataMenuOpen(false);
+                      importInputRef.current?.click();
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs font-medium flex items-center gap-2 hover:bg-[var(--loop-surface-hover)] cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Import Loop .db / .zip / .json</span>
+                  </button>
+                  <div className="my-1 border-t" style={{ borderColor: 'var(--loop-border)' }} />
                   <button
                     type="button"
                     onClick={handleExportJson}
@@ -469,18 +584,7 @@ export function App() {
                     className="w-full px-3.5 py-2 text-left text-xs font-medium flex items-center gap-2 hover:bg-[var(--loop-surface-hover)] cursor-pointer"
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5" />
-                    <span>Export CSV</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDataMenuOpen(false);
-                      importInputRef.current?.click();
-                    }}
-                    className="w-full px-3.5 py-2 text-left text-xs font-medium flex items-center gap-2 hover:bg-[var(--loop-surface-hover)] cursor-pointer"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Import JSON Backup</span>
+                    <span>Export Flat CSV</span>
                   </button>
                   <div className="my-1 border-t" style={{ borderColor: 'var(--loop-border)' }} />
                   <button
@@ -496,9 +600,10 @@ export function App() {
               )}
               <input
                 ref={importInputRef}
+                data-testid="uhabits-import-input"
                 type="file"
-                accept="application/json,.json"
-                onChange={(e) => void handleImportJson(e)}
+                accept=".db,.sqlite,.sqlite3,.zip,.json,application/vnd.sqlite3,application/zip,application/json"
+                onChange={(e) => void handleImportFile(e)}
                 className="hidden"
               />
             </div>

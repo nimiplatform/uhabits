@@ -14,6 +14,7 @@ import {
   type NumericalTargetType,
 } from '../uhabits/types';
 import {
+  getNimiAccountEpoch,
   guardNimiRuntime,
   isNimiConnectionRequiredResult,
   registerActiveNimiOperation,
@@ -75,6 +76,7 @@ async function runCoachTextStream(input: {
   readonly signal?: AbortSignal;
   readonly onDelta?: (delta: string, accumulated: string) => void;
 }): Promise<RawStreamOutcome> {
+  const startEpoch = getNimiAccountEpoch();
   const guard = await guardNimiRuntime({
     feature: input.feature,
     action: 'ai',
@@ -85,7 +87,7 @@ async function runCoachTextStream(input: {
   }
 
   const scope = guard.scope;
-  if (scope.signal.aborted || input.signal?.aborted) {
+  if (scope.signal.aborted || input.signal?.aborted || getNimiAccountEpoch() !== startEpoch) {
     return { status: 'cancelled', partialText: '' };
   }
 
@@ -117,15 +119,18 @@ async function runCoachTextStream(input: {
     const stream = await scope.client.ai.text.streamTurn(turnInput);
     streamCancel = () => stream.cancel();
 
-    if (cancelled || scope.signal.aborted || input.signal?.aborted) {
+    if (cancelled || scope.signal.aborted || input.signal?.aborted || getNimiAccountEpoch() !== startEpoch) {
       await stream.cancel().catch(() => undefined);
-      return { status: 'cancelled', partialText: accumulated };
+      return { status: 'cancelled', partialText: '' };
     }
 
     for await (const event of stream as AsyncIterable<NimiLocalAppTextTurnEvent>) {
-      if (cancelled || scope.signal.aborted || input.signal?.aborted) {
+      if (cancelled || scope.signal.aborted || input.signal?.aborted || getNimiAccountEpoch() !== startEpoch) {
         await stream.cancel().catch(() => undefined);
-        return { status: 'cancelled', partialText: accumulated };
+        return {
+          status: 'cancelled',
+          partialText: getNimiAccountEpoch() === startEpoch ? accumulated : '',
+        };
       }
 
       if (event.type === 'delta') {
@@ -133,6 +138,9 @@ async function runCoachTextStream(input: {
         input.onDelta?.(event.text, accumulated);
       } else if (event.type === 'completed') {
         sawTerminal = true;
+        if (getNimiAccountEpoch() !== startEpoch) {
+          return { status: 'cancelled', partialText: '' };
+        }
         return { status: 'completed', text: accumulated };
       } else if (event.type === 'failed') {
         sawTerminal = true;
@@ -144,8 +152,11 @@ async function runCoachTextStream(input: {
     }
 
     if (!sawTerminal) {
-      if (cancelled) {
-        return { status: 'cancelled', partialText: accumulated };
+      if (cancelled || getNimiAccountEpoch() !== startEpoch) {
+        return {
+          status: 'cancelled',
+          partialText: getNimiAccountEpoch() === startEpoch ? accumulated : '',
+        };
       }
       if (accumulated.trim().length > 0) {
         return { status: 'completed', text: accumulated };
@@ -159,8 +170,11 @@ async function runCoachTextStream(input: {
 
     return { status: 'completed', text: accumulated };
   } catch (error) {
-    if (cancelled || scope.signal.aborted || input.signal?.aborted) {
-      return { status: 'cancelled', partialText: accumulated };
+    if (cancelled || scope.signal.aborted || input.signal?.aborted || getNimiAccountEpoch() !== startEpoch) {
+      return {
+        status: 'cancelled',
+        partialText: getNimiAccountEpoch() === startEpoch ? accumulated : '',
+      };
     }
     if (isNimiConnectionRequiredResult(error)) {
       return { status: 'connection-required', blocked: error };
