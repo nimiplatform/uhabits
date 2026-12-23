@@ -1,0 +1,5 @@
+# Release Notes — Loop Habit Tracker 2.3.2
+
+- Delivered Loop Habit Tracker (`uhabits`, independent local-first TypeScript/React implementation modeled on `iSoron/uhabits`, GPL-3.0-or-later) for Nimi Managed Web and Hosted Web carriers with Loop's exact exponential moving average Habit Strength algorithm, Yes/No and Measurable habit check-ins, 12-week calendar heatmaps, day-of-week consistency breakdowns, and streak analytics.
+- Added bidirectional Android Loop backup compatibility directly in-browser via embedded SQLite WebAssembly (`sql.js`) for `.db` backups (importing schema v12–v26, exporting schema v26) and official Loop CSV `.zip` archives (`Habits.csv`, `Scores.csv`, `Checkmarks.csv`, and per-habit folders) with zero publisher network calls and zero telemetry.
+- Adopted Nimi App Shell 0.28.0, SDK 0.27.1, and App Tools 0.18.1 with per-view local storage isolation, canonical session revocation handling, read-only cross-app habit integration (`io.github.nimiplatform.uhabits.habits.v1`), health data privacy disclosures, and the optional local-only AI Habit Coach (`coach`, `local_only: true`).
