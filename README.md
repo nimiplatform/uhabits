@@ -1,3 +1,9 @@
+> **Independent Nimi adaptation** of [iSoron/uhabits](https://github.com/iSoron/uhabits)
+>
+> Nimi maintains this unofficial fork. No upstream endorsement is implied. [Report issues with this version to Nimi](https://github.com/nimiplatform/nimi/issues).
+>
+> Upstream maintainers are welcome to take over the integration. We honor requests to remove it even when the license allows continued use. [Adaptation policy](https://github.com/nimiplatform/nimi/blob/main/OPEN_SOURCE_ADAPTATIONS.md) · [ecosystem@nimi.ai](mailto:ecosystem@nimi.ai)
+
 # Loop Habit Tracker (`uhabits`) — Nimi Edition
 
 A clean, local-first Nimi App adaptation of **[Loop Habit Tracker (`iSoron/uhabits`)](https://github.com/iSoron/uhabits)**, faithfully porting Loop's scientific exponential moving average **Habit Strength** algorithm, non-daily interval smoothing, measurable habits (*At least* / *At most*), 12-week calendar heatmap, day-of-week analytics, and calm minimal design into a standalone React + TypeScript + Vite + Tailwind v4 app.

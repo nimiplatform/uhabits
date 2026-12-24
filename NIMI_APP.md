@@ -40,5 +40,5 @@ When connected to Nimi Runtime, Loop Habit Tracker passively provides a read-onl
 
 ## Help & Upstream Project
 
-- Loop Habit Tracker Nimi adaptation & issue tracker: https://github.com/nimiplatform/uhabits/issues
+- [Nimi fork](https://github.com/nimiplatform/uhabits) · [Report an issue](https://github.com/nimiplatform/nimi/issues)
 - Upstream Loop Habit Tracker (GPL-3.0-or-later): https://github.com/iSoron/uhabits
