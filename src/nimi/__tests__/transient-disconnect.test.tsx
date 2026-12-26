@@ -12,6 +12,13 @@ import {
   setRequireRuntimeOverride,
 } from '../runtime';
 
+const aiConfig = {
+  get: async () => ({
+    revision: '1',
+    effectiveSelections: [{ capabilityContract: 'text.generate', state: 'ready', resource: { oneofKind: 'local' } }],
+  }),
+};
+
 function makeSnapshot(overrides: Partial<NimiAppSessionSnapshot> = {}): NimiAppSessionSnapshot {
   const ac = new AbortController();
   return {
@@ -51,10 +58,10 @@ describe('Loop Habit Tracker UI, zero intrusive chrome, and App Shell 0.28.0 lif
     // ZERO permanent <nimi-model-pill> on dashboard cold start
     expect(document.querySelector('nimi-model-pill')).toBeNull();
 
-    // Opening AI Habit Coach mounts <nimi-model-pill slot-id="coach"> and local-only health notice
+    // Opening AI Habit Coach mounts <nimi-model-pill slot-id="coach"> and sharing notice
     fireEvent.click(screen.getByTestId('uhabits-open-coach-btn'));
     expect(screen.getByTestId('uhabits-coach-drawer')).toBeInTheDocument();
-    expect(screen.getByTestId('uhabits-coach-privacy-notice')).toHaveTextContent('local-only');
+    expect(screen.getByTestId('uhabits-coach-privacy-notice')).toHaveTextContent('before each request');
     const pill = document.querySelector('nimi-model-pill');
     expect(pill).not.toBeNull();
     expect(pill?.getAttribute('slot-id')).toBe('coach');
@@ -165,6 +172,7 @@ describe('Loop Habit Tracker UI, zero intrusive chrome, and App Shell 0.28.0 lif
           signal: ac.signal,
           viewKey: 'view-alice',
           client: {
+            aiConfig,
             ai: {
               text: {
                 streamTurn: async () => ({
@@ -282,6 +290,7 @@ describe('Loop Habit Tracker UI, zero intrusive chrome, and App Shell 0.28.0 lif
         signal: ac.signal,
         viewKey: 'view-test',
         client: {
+          aiConfig,
           ai: {
             text: {
               streamTurn: async () => ({

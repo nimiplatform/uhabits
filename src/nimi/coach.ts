@@ -70,6 +70,7 @@ type RawStreamOutcome =
 
 async function runCoachTextStream(input: {
   readonly feature: string;
+  readonly sharedData: string;
   readonly messages: NimiLocalAppTextMessage[];
   readonly temperature?: number;
   readonly maxTokens?: number;
@@ -109,8 +110,28 @@ async function runCoachTextStream(input: {
   let sawTerminal = false;
 
   try {
+    const { revision, effectiveSelections } = await scope.client.aiConfig.get({ slotId: 'coach' });
+    if (cancelled || getNimiAccountEpoch() !== startEpoch) {
+      return { status: 'cancelled', partialText: '' };
+    }
+    const model = effectiveSelections.find((item) => item.capabilityContract === 'text.generate');
+    const resource = model?.resource;
+    if (model?.state !== 'ready' || (resource?.oneofKind !== 'local' && resource?.oneofKind !== 'cloud')) {
+      throw new Error('Choose an available local or cloud coach model in Nimi Center.');
+    }
+    if (resource.oneofKind === 'cloud') {
+      const { connector, target } = resource.cloud;
+      const approved = window.confirm(
+        `Send ${input.sharedData} to ${connector.provider} (${connector.label}) for this request?\n` +
+        `Cloud model: ${target.target.modelId}\n\nCancel to keep this information on your PC.`,
+      );
+      if (!approved || cancelled || getNimiAccountEpoch() !== startEpoch) {
+        return { status: 'cancelled', partialText: '' };
+      }
+    }
     const turnInput: NimiLocalAppTextTurnInput = {
-      selection: { slotId: 'coach' },
+      selection: { slotId: 'coach', expectedRevision: revision },
+      ...(resource.oneofKind === 'local' && { routePolicy: 'local-only' }),
       messages: input.messages,
       ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
       ...(input.maxTokens !== undefined ? { maxTokens: input.maxTokens } : {}),
@@ -301,6 +322,7 @@ export async function streamWeeklyHabitCoaching(input: {
 
   const result = await runCoachTextStream({
     feature: 'AI Habit Coach · Weekly Analysis',
+    sharedData: 'all active habit names, categories, schedules, targets, progress, streaks and your weekly question',
     messages,
     temperature: 0.55,
     maxTokens: 1100,
@@ -584,6 +606,7 @@ export async function streamGoalHabitPlan(input: {
   const messages = buildGoalHabitMessages(input.goalPrompt, input.existingHabits);
   const result = await runCoachTextStream({
     feature: 'AI Habit Coach · Habit Designer',
+    sharedData: 'your goal and all active habit names',
     messages,
     temperature: 0.65,
     maxTokens: 1400,

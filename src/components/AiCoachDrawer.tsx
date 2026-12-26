@@ -237,7 +237,7 @@ export function AiCoachDrawer({
           }}
         >
           <div className="flex items-center justify-between">
-            <span>Coach model (local-only)</span>
+            <span>Coach model</span>
             <nimi-model-pill slot-id="coach" />
           </div>
           <p
@@ -245,8 +245,8 @@ export function AiCoachDrawer({
             className="text-[11px] leading-snug"
             style={{ color: 'var(--loop-text-muted)' }}
           >
-            Wellness &amp; habit coaching is informational only (not medical advice) and restricted
-            to local-only Nimi models (`local_only`) so personal health routines stay on your PC.
+            Choose a local model to keep coaching on your PC. With a cloud model, you’ll
+            review what to share before each request. Coaching is for general wellness only.
           </p>
         </div>
 

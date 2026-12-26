@@ -195,7 +195,15 @@ describe('AI Habit Coach Nimi runtime streaming', () => {
         ok: true,
         scope: {
           signal: ac.signal,
-          client: { ai: { text: { streamTurn } } },
+          client: {
+            aiConfig: {
+              get: async () => ({
+                revision: '3',
+                effectiveSelections: [{ capabilityContract: 'text.generate', state: 'ready', resource: { oneofKind: 'local' } }],
+              }),
+            },
+            ai: { text: { streamTurn } },
+          },
         } as never,
       };
     });
@@ -214,7 +222,44 @@ describe('AI Habit Coach Nimi runtime streaming', () => {
     }
     expect(deltas.length).toBe(2);
     expect(streamTurn).toHaveBeenCalledWith(
-      expect.objectContaining({ selection: { slotId: 'coach' } }),
+      expect.objectContaining({ selection: { slotId: 'coach', expectedRevision: '3' }, routePolicy: 'local-only' }),
     );
+  });
+  it('asks on every cloud turn and sends only the approved revision', async () => {
+    const streamTurn = vi.fn(async (_input: unknown) => createMockTextStream([
+      { type: 'completed', finishReason: 'stop' } as NimiLocalAppTextTurnEvent,
+    ]));
+    const resource = {
+      oneofKind: 'cloud',
+      cloud: { connector: { provider: 'Example AI', label: 'Personal' }, target: { target: { modelId: 'coach-v1' } } },
+    };
+    const get = vi.fn(async () => ({
+      revision: '17',
+      effectiveSelections: [{ capabilityContract: 'text.generate', state: 'ready', resource }],
+    }));
+    setRequireRuntimeOverride(async () => ({
+      ok: true,
+      scope: {
+        signal: new AbortController().signal,
+        client: { aiConfig: { get }, ai: { text: { streamTurn } } },
+      } as never,
+    }));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    try {
+      const goal = { goalPrompt: 'Read more', existingHabits: [] };
+      expect((await streamGoalHabitPlan(goal)).status).toBe('cancelled');
+      expect(streamTurn).not.toHaveBeenCalled();
+      expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/goal and all active habit names.*Example AI.*Personal.*coach-v1/s));
+      await streamGoalHabitPlan(goal);
+      expect(get).toHaveBeenCalledWith({ slotId: 'coach' });
+      expect(confirm).toHaveBeenCalledTimes(2);
+      expect(streamTurn).toHaveBeenCalledTimes(1);
+      expect(streamTurn).toHaveBeenCalledWith(expect.objectContaining({
+        selection: { slotId: 'coach', expectedRevision: '17' },
+      }));
+      expect(streamTurn.mock.calls[0]![0]).not.toHaveProperty('routePolicy');
+    } finally {
+      confirm.mockRestore();
+    }
   });
 });

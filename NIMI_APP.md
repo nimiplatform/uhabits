@@ -12,14 +12,14 @@ Every repetition strengthens your habit, skipped days freeze your score cleanly,
 4. **Inspect Habit Detail Analytics** — Click any habit row to inspect its **Habit Strength history curve**, **12-week Calendar Heatmap**, **Day-of-Week consistency breakdown**, and **Best Streaks**.
 5. **Export back to Android Loop** — Open the overflow menu (`⋮`) and export a valid Loop schema v26 SQLite **`.db`** backup or an official Loop **CSV `.zip`** (`Habits.csv`, `Scores.csv`, `Checkmarks.csv`, and per-habit folders) at any time.
 
-## Optional Local-Only AI Habit Coach (Nimi Runtime)
+## Optional AI Habit Coach
 
-Click **AI Coach** in the top bar (or inside any habit's analytics view) whenever you want on-demand coaching powered by a **local-only** Nimi PC model (`coach` slot, `local_only: true`):
+Click **AI Coach** in the top bar (or inside any habit's analytics view) to choose a model in Nimi Center. Choose a local model to keep coaching on your PC.
 
 - **Weekly Strength Analysis** — Reviews your live Habit Strength curves, 30-day score deltas, day-of-week drop-offs, and streaks to suggest realistic weekly schedule adjustments.
 - **Goal to Habit Designer** — Converts a personal goal into structured Yes/No or Measurable habits you can add in one click.
 
-AI Habit Coach provides general habit-building suggestions only and is **not** medical advice or clinical health guidance. If Nimi is not connected or no local model is bound to the `coach` slot, invoking AI opens Nimi Center to guide setup while keeping all local habits intact.
+AI Habit Coach provides general habit-building suggestions only and is **not** medical advice or clinical health guidance. If Nimi is not connected or no coach model is available, invoking AI opens Nimi Center to guide setup while keeping all local habits intact.
 
 ## Cross-App Habit Integration
 
@@ -27,10 +27,10 @@ When connected to Nimi Runtime, Loop Habit Tracker passively provides a read-onl
 
 ## Data Ownership & Health Privacy
 
-- Habit logs often track personal wellness and health routines (`sensitive_data_categories: [health]`). All habits, checkmarks, numeric logs, notes, and preferences stay strictly local in your device's browser storage (`localStorage`).
+- Loop saves habits, checkmarks, numeric logs, notes and preferences in your browser on this device.
 - SQLite `.db` and CSV `.zip` parsing/export run 100% locally in the browser with zero publisher network calls and zero telemetry.
 - Signing out, revoking Nimi access, or disconnecting from Nimi Runtime aborts in-flight AI coaching streams and clears ephemeral coaching outputs, while **never deleting** your persisted local habits.
-- The `coach` AI slot is constrained to `local_only: true` so habit metrics you explicitly submit are routed only to local models on your Nimi PC.
+- If you choose a cloud model, Loop asks before every request and names the provider and model. Weekly analysis shares all active habit names, categories, schedules, targets, progress, streaks and your question. The designer shares your goal and active habit names. Cancel to send nothing. Loop never switches to the cloud on its own.
 
 ## Differences from Upstream Android Loop
 
